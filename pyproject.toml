@@ -1,0 +1,10 @@
+[project]
+name = "linecount-cli"
+version = "0.1.0"
+description = "Count code, comment, and blank lines and keep runs in SQLite."
+authors = [{ name = "am-na-pravo" }]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+linecount = "linecount.cli:main"
