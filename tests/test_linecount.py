@@ -2,7 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from linecount.counter import count_file, count_path, normalize_extensions, totals
+from linecount.counter import FileCounts, count_file, count_path, normalize_extensions, totals
+from linecount.store import connect, list_runs, load_run, save_run
 
 
 class NormalizeExtensionsTest(unittest.TestCase):
@@ -32,6 +33,33 @@ class CountPathTest(unittest.TestCase):
             counts = count_path(root, (".py",))
         self.assertEqual([item.path for item in counts], [str(root / "a.py")])
         self.assertEqual(totals(counts)["total"], 1)
+
+
+class StoreTest(unittest.TestCase):
+    def setUp(self):
+        self.conn = connect(":memory:")
+        self.counts = [FileCounts("a.py", 4, 1, 2), FileCounts("b.py", 2, 0, 1)]
+
+    def tearDown(self):
+        self.conn.close()
+
+    def test_save_and_load_run(self):
+        run_id = save_run(self.conn, "src", (".py",), self.counts)
+        loaded = load_run(self.conn, run_id)
+        self.assertIsNotNone(loaded)
+        self.assertEqual(loaded["code"], 6)
+        self.assertEqual(loaded["comment"], 1)
+        self.assertEqual(loaded["blank"], 3)
+        self.assertEqual(len(loaded["files"]), 2)
+
+    def test_list_runs_returns_newest_first(self):
+        first = save_run(self.conn, "one", (".py",), self.counts)
+        second = save_run(self.conn, "two", (".py",), self.counts)
+        runs = list_runs(self.conn)
+        self.assertEqual([item["id"] for item in runs], [second, first])
+
+    def test_missing_run_is_none(self):
+        self.assertIsNone(load_run(self.conn, 999))
 
 
 if __name__ == "__main__":
