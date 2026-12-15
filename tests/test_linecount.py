@@ -1,7 +1,11 @@
+import contextlib
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
+from linecount.cli import main
 from linecount.counter import FileCounts, count_file, count_path, normalize_extensions, totals
 from linecount.store import connect, list_runs, load_run, save_run
 
@@ -35,6 +39,20 @@ class CountPathTest(unittest.TestCase):
         self.assertEqual(totals(counts)["total"], 1)
 
 
+class CliTest(unittest.TestCase):
+    def test_json_report_skips_database(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.py").write_text("x = 1\n", encoding="utf-8")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = main([str(root), "--ext", "py", "--json", "--no-save"])
+        self.assertEqual(code, 0)
+        payload = json.loads(output.getvalue())
+        self.assertEqual(payload["totals"]["code"], 1)
+        self.assertIsNone(payload["run_id"])
+
+
 class StoreTest(unittest.TestCase):
     def setUp(self):
         self.conn = connect(":memory:")
@@ -60,6 +78,13 @@ class StoreTest(unittest.TestCase):
 
     def test_missing_run_is_none(self):
         self.assertIsNone(load_run(self.conn, 999))
+
+    def test_empty_run_has_zero_totals(self):
+        run_id = save_run(self.conn, "empty", (".py",), [])
+        loaded = load_run(self.conn, run_id)
+        self.assertIsNotNone(loaded)
+        self.assertEqual((loaded["code"], loaded["comment"], loaded["blank"]), (0, 0, 0))
+        self.assertEqual(loaded["files"], [])
 
 
 if __name__ == "__main__":
